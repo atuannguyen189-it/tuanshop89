@@ -1,6 +1,6 @@
-// Máy chủ trung gian: lấy tên + ảnh sản phẩm từ link Shopee/TikTok.
-// Gọi: ?url=<link sản phẩm>  -> trả JSON { title, image }
-//      ?img=<link ảnh>       -> trả chính ảnh đó (để trình duyệt tải được)
+// Máy chủ trung gian: lấy tên + ảnh sản phẩm Shopee/TikTok.
+// ?url=<link>  -> JSON { title, image }
+// ?img=<link>  -> trả chính ảnh đó (để trình duyệt tải được)
 
 const UA = {
   "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36",
@@ -9,15 +9,17 @@ const UA = {
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" };
 const ALLOWED_IMG_HOST = /(shopee|susercontent|tiktok|tiktokcdn|byteimg|ibyteimg|ttwstatic)/i;
 
-function decode(s) {
-  return s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+function json(code, obj) {
+  return { statusCode: code, headers: { ...CORS, "Content-Type": "application/json" }, body: JSON.stringify(obj) };
 }
 
-function meta(html, name) {
-  const a = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*content=["']([^"']+)["']`, "i"));
-  if (a) return decode(a[1]);
-  const b = html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${name}["']`, "i"));
-  return b ? decode(b[1]) : "";
+// Tìm shopid và itemid từ link cuối cùng sau khi chuyển hướng
+function parseShopee(finalUrl) {
+  let m = finalUrl.match(/\/opaanlp\/(\d+)\/(\d+)/) || finalUrl.match(/\/product\/(\d+)\/(\d+)/);
+  if (m) return { shopid: m[1], itemid: m[2] };
+  m = finalUrl.match(/-i\.(\d+)\.(\d+)/);
+  if (m) return { shopid: m[1], itemid: m[2] };
+  return null;
 }
 
 exports.handler = async (event) => {
@@ -40,19 +42,45 @@ exports.handler = async (event) => {
       };
     }
 
-    // Lấy thông tin sản phẩm
     if (!q.url) return json(400, { error: "Thiếu link sản phẩm" });
-    const r = await fetch(q.url, { headers: UA, redirect: "follow" });
-    const html = await r.text();
+
+    // Theo chuyển hướng để biết sản phẩm thật
+    const page = await fetch(q.url, { headers: UA, redirect: "follow" });
+    const finalUrl = page.url || q.url;
+
+    // Shopee: hỏi API công khai lấy ảnh chính và tên
+    if (/shopee\./i.test(finalUrl)) {
+      const ids = parseShopee(finalUrl);
+      if (!ids) return json(404, { error: "Không nhận ra mã sản phẩm từ link này. Vui lòng tải ảnh thủ công." });
+      const api = await fetch(
+        `https://shopee.vn/api/v4/item/get?itemid=${ids.itemid}&shopid=${ids.shopid}`,
+        { headers: { ...UA, "Referer": finalUrl, "X-Requested-With": "XMLHttpRequest" } }
+      );
+      const data = await api.json();
+      const item = data && data.data && data.data.item;
+      const hash = item && item.images && item.images[0];
+      if (!hash) return json(404, { error: "Shopee không trả ảnh cho link này. Vui lòng tải ảnh thủ công." });
+      return json(200, { title: item.name || "", image: `https://down-vn.img.susercontent.com/file/${hash}` });
+    }
+
+    // Trang khác: đọc thẻ og:image
+    const html = await page.text();
     const image = meta(html, "og:image") || meta(html, "twitter:image");
-    const title = meta(html, "og:title") || ((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || "");
+    const title = meta(html, "og:title");
     if (!image) return json(404, { error: "Không lấy được ảnh từ link này. Vui lòng tải ảnh thủ công." });
-    return json(200, { title: decode(title), image });
+    return json(200, { title, image });
   } catch (e) {
     return json(500, { error: "Lỗi máy chủ: " + e.message });
   }
 };
 
-function json(code, obj) {
-  return { statusCode: code, headers: { ...CORS, "Content-Type": "application/json" }, body: JSON.stringify(obj) };
+function meta(html, name) {
+  const a = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*content=["']([^"']+)["']`, "i"));
+  if (a) return decode(a[1]);
+  const b = html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${name}["']`, "i"));
+  return b ? decode(b[1]) : "";
+}
+
+function decode(s) {
+  return s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
