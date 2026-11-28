@@ -44,17 +44,24 @@ exports.handler = async (event) => {
 
     if (!q.url) return json(400, { error: "Thiếu link sản phẩm" });
 
-    // Theo chuyển hướng để biết sản phẩm thật
+    // Mở link (có theo chuyển hướng). Link rút gọn Shopee thường chuyển hướng bằng JavaScript,
+    // nên nếu chưa thấy mã sản phẩm thì tìm địa chỉ sản phẩm ngay trong nội dung trang.
     const page = await fetch(q.url, { headers: UA, redirect: "follow" });
     const finalUrl = page.url || q.url;
+    const html = await page.text();
+    const clean = html.replace(/\\u002F/gi, "/").replace(/\\\//g, "/").replace(/&amp;/g, "&");
+    const isShopee = /shopee\./i.test(finalUrl) || /shopee\./i.test(q.url);
 
-    // Shopee: hỏi API công khai lấy ảnh chính và tên
-    if (/shopee\./i.test(finalUrl)) {
-      const ids = parseShopee(finalUrl);
+    if (isShopee) {
+      let ids = parseShopee(finalUrl);
+      if (!ids) {
+        const m = clean.match(/https?:\/\/[a-z0-9.-]*shopee\.[a-z.]+\/[^\s"'<>]+/i);
+        if (m) ids = parseShopee(m[0]);
+      }
       if (!ids) return json(404, { error: "Không nhận ra mã sản phẩm từ link này. Vui lòng tải ảnh thủ công." });
       const api = await fetch(
         `https://shopee.vn/api/v4/item/get?itemid=${ids.itemid}&shopid=${ids.shopid}`,
-        { headers: { ...UA, "Referer": finalUrl, "X-Requested-With": "XMLHttpRequest" } }
+        { headers: { ...UA, "Referer": `https://shopee.vn/product/${ids.shopid}/${ids.itemid}`, "X-Requested-With": "XMLHttpRequest" } }
       );
       const data = await api.json();
       const item = data && data.data && data.data.item;
@@ -64,7 +71,6 @@ exports.handler = async (event) => {
     }
 
     // Trang khác: đọc thẻ og:image
-    const html = await page.text();
     const image = meta(html, "og:image") || meta(html, "twitter:image");
     const title = meta(html, "og:title");
     if (!image) return json(404, { error: "Không lấy được ảnh từ link này. Vui lòng tải ảnh thủ công." });
