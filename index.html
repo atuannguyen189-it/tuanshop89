@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tuan Audio</title>
+<style>
+:root{
+  --p1:#7c3aed; --p2:#f43f8e; --bg:#faf7ff; --card:#ffffff; --text:#1e1b3a; --muted:#6e6a86; --line:#ebe5fb;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#15131f; --card:#221f33; --text:#f1eff9; --muted:#a7a3bd; --line:#34304a; }
+}
+:root[data-theme="dark"]{ --bg:#15131f; --card:#221f33; --text:#f1eff9; --muted:#a7a3bd; --line:#34304a; }
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:linear-gradient(90deg,var(--p1),var(--p2));color:#fff;padding:14px 18px;display:flex;align-items:center;gap:10px}
+header .logo{width:46px;height:46px;border-radius:14px;background:#fff;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,.18);flex-shrink:0}
+header .logo svg{width:30px;height:30px}
+header h1{font-size:18px;margin:0;letter-spacing:.3px}
+header .sub{font-size:12px;opacity:.85;margin-top:2px}
+header{box-shadow:0 6px 20px rgba(124,58,237,.25)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.segbtn{border:1.5px solid var(--line);background:var(--bg);color:var(--muted);border-radius:12px;padding:10px;font-weight:600;font-size:14px;cursor:pointer}
+.segbtn.on{background:linear-gradient(90deg,var(--p1),var(--p2));color:#fff;border-color:transparent}
+.credit{text-align:center;font-size:13px;color:var(--muted);margin-top:22px;line-height:1.6}
+.credit b{color:var(--text)}
+.credit a{color:var(--p1);text-decoration:none;font-weight:600}
+main{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+h2{font-size:20px;margin:6px 0 16px;line-height:1.3}
+h2 span{background:linear-gradient(90deg,var(--p1),var(--p2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label.lbl{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.hint{font-weight:400;color:var(--muted);font-size:12px}
+input[type=text],input[type=url],select{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font-size:15px;outline:none}
+input:focus,select:focus{border-color:var(--p1)}
+.field{margin-bottom:16px}
+.upload{display:flex;align-items:center;gap:12px;border:1.5px dashed var(--line);border-radius:12px;padding:10px;cursor:pointer;background:var(--bg)}
+.upload input{display:none}
+.thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--line);flex-shrink:0}
+.upload .txt{font-size:14px;color:var(--muted);line-height:1.35}
+.upload .btn-mini{margin-left:auto;font-size:13px;color:var(--p1);font-weight:600;white-space:nowrap}
+.btn{width:100%;border:0;border-radius:14px;padding:15px;font-size:16px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--p1),var(--p2));cursor:pointer;box-shadow:0 6px 18px rgba(108,60,224,.25)}
+.btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.btn.ghost{background:transparent;color:var(--p1);border:1.5px solid var(--p1);box-shadow:none}
+.err{color:#d6336c;font-size:13px;margin:-6px 0 12px;min-height:0}
+.hidden{display:none !important}
+.progress{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:14px 0 10px}
+.progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--p1),var(--p2));transition:width .4s}
+.status{font-size:14px;color:var(--muted);text-align:center;min-height:20px}
+.spinner{width:44px;height:44px;border:4px solid var(--line);border-top-color:var(--p2);border-radius:50%;margin:20px auto 6px;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stage{background:#000;border-radius:14px;overflow:hidden;aspect-ratio:9/16;max-height:70vh;margin:0 auto;display:grid;place-items:center}
+.stage video,.stage img{width:100%;height:100%;object-fit:contain}
+.notice{font-size:13px;color:var(--muted);background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:12px;line-height:1.45}
+.actions{display:grid;gap:10px;margin-top:14px}
+.meta{font-size:13px;color:var(--muted);word-break:break-all;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 48 48" aria-label="Logo Tuấn Shop"><defs><linearGradient id="lg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#f43f8e"/></linearGradient></defs><path d="M9 17h30l-2.5 24a2 2 0 0 1-2 1.8H13.5a2 2 0 0 1-2-1.8z" fill="url(#lg)"/><path d="M18 18v-4a6 6 0 0 1 12 0v4" fill="none" stroke="url(#lg)" stroke-width="3" stroke-linecap="round"/><path d="M21 23v10l8.5-5z" fill="#fff"/></svg></div>
+  <div><h1>Tuấn Shop</h1><div class="sub">Tuan Audio · Tạo video quảng cáo</div></div>
+</header>
+
+<main>
+  <!-- BƯỚC 1: FORM -->
+  <section id="formView">
+    <h2>Điền link sản phẩm vào <span>để tạo video</span></h2>
+    <div class="card">
+      <div class="field">
+        <label class="lbl" for="link">Link sản phẩm</label>
+        <div class="seg">
+          <button type="button" class="segbtn on" data-p="shopee">🛍️ Shopee</button>
+          <button type="button" class="segbtn" data-p="tiktok">🎵 TikTok Shop</button>
+        </div>
+        <input type="url" id="link" placeholder="VD: https://shopee.vn/product/12028190/..." autocomplete="off">
+      </div>
+      <div class="field">
+        <label class="lbl" for="duration">Thời lượng video</label>
+        <select id="duration">
+          <option value="">-- Chọn thời lượng video --</option>
+          <option value="10">10s</option>
+          <option value="20" selected>20s</option>
+          <option value="30">30s</option>
+          <option value="40">40s</option>
+          <option value="50">50s</option>
+          <option value="60">60s</option>
+          <option value="90">90s</option>
+          <option value="120">120s</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="lbl">Khuôn mặt nhân vật nếu là nam <span class="hint">(Nếu muốn thay đổi khuôn mặt)</span></label>
+        <label class="upload">
+          <img class="thumb hidden" id="maleThumb" alt="">
+          <span class="txt" id="maleTxt">Chưa chọn ảnh</span>
+          <span class="btn-mini">Choose File</span>
+          <input type="file" id="male" accept="image/*">
+        </label>
+      </div>
+      <div class="field">
+        <label class="lbl">Khuôn mặt nhân vật nếu là nữ <span class="hint">(Nếu muốn thay đổi khuôn mặt)</span></label>
+        <label class="upload">
+          <img class="thumb hidden" id="femaleThumb" alt="">
+          <span class="txt" id="femaleTxt">Chưa chọn ảnh</span>
+          <span class="btn-mini">Choose File</span>
+          <input type="file" id="female" accept="image/*">
+        </label>
+      </div>
+      <div class="err" id="err"></div>
+      <button class="btn" id="submitBtn">✨ Tạo video</button>
+    </div>
+  </section>
+
+  <!-- BƯỚC 2: ĐANG TẠO -->
+  <section id="progressView" class="hidden">
+    <h2>Đang tạo video, <span>không tắt trình duyệt</span></h2>
+    <div class="card">
+      <div class="spinner"></div>
+      <div class="progress"><i id="bar"></i></div>
+      <div class="status" id="statusTxt">Đang khởi tạo...</div>
+    </div>
+  </section>
+
+  <!-- BƯỚC 3: KẾT QUẢ -->
+  <section id="resultView" class="hidden">
+    <h2>Video <span>đã sẵn sàng</span></h2>
+    <div class="card">
+      <div class="stage" id="stage"></div>
+      <div class="meta" id="metaTxt"></div>
+      <div class="notice hidden" id="demoNote"></div>
+      <div class="actions">
+        <a class="btn" id="downloadBtn" download="tuan-audio-video.mp4" href="#">⬇️ Tải về</a>
+        <button class="btn ghost" id="againBtn">Tạo video khác</button>
+      </div>
+    </div>
+  </section>
+  <footer class="credit">
+    App tạo bởi <b>Tuấn Hust</b><br>
+    📞 <a href="tel:0969846222">0969 846 222</a><br>
+    📍 Vũ Ninh - Thành Phố Bắc Ninh
+  </footer>
+</main>
+
+<script>
+/* ===== CẤU HÌNH =====
+   Điền địa chỉ API tạo video của bạn vào đây. API nhận POST (multipart/form-data)
+   gồm: link, duration, male, female — và trả về JSON { "videoUrl": "https://..." }.
+   Để trống thì app chạy chế độ demo (không tạo video thật). */
+const CONFIG = {
+  apiUrl: "",
+  pollIntervalMs: 3000
+};
+
+const $ = id => document.getElementById(id);
+const views = { form: $("formView"), progress: $("progressView"), result: $("resultView") };
+let maleFile = null, femaleFile = null, currentUrl = null;
+
+function show(name){
+  Object.entries(views).forEach(([k, el]) => el.classList.toggle("hidden", k !== name));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function bindPreview(inputId, thumbId, txtId, setter){
+  $(inputId).addEventListener("change", e => {
+    const f = e.target.files[0];
+    setter(f || null);
+    const thumb = $(thumbId), txt = $(txtId);
+    if (f){
+      thumb.src = URL.createObjectURL(f);
+      thumb.classList.remove("hidden");
+      txt.textContent = f.name;
+    } else {
+      thumb.removeAttribute("src");
+      thumb.classList.add("hidden");
+      txt.textContent = "Chưa chọn ảnh";
+    }
+  });
+}
+bindPreview("male", "maleThumb", "maleTxt", f => maleFile = f);
+bindPreview("female", "femaleThumb", "femaleTxt", f => femaleFile = f);
+
+function validate(){
+  const link = $("link").value.trim();
+  const dur = $("duration").value;
+  if (!link) return "Vui lòng dán link sản phẩm Shopee.";
+  if (!PLAT[platform].re.test(link)) return PLAT[platform].msg;
+  if (!dur) return "Vui lòng chọn thời lượng video.";
+  if (!maleFile && !femaleFile) return "Vui lòng tải ảnh khuôn mặt cho nhân vật nam hoặc nữ.";
+  return "";
+}
+
+function setProgress(p, msg){
+  $("bar").style.width = Math.min(100, Math.round(p)) + "%";
+  if (msg) $("statusTxt").textContent = msg;
+}
+
+const STEPS = [
+  [10, "Đang phân tích sản phẩm..."],
+  [35, "Đang tạo kịch bản quảng cáo..."],
+  [60, "Đang dựng nhân vật và giọng nói..."],
+  [85, "Đang ghép video..."],
+  [97, "Sắp xong, chờ thêm chút..."]
+];
+
+async function runDemo(){
+  for (let i = 0; i < STEPS.length; i++){
+    setProgress(STEPS[i][0], STEPS[i][1]);
+    await new Promise(r => setTimeout(r, 900));
+  }
+  return null; // không có video thật
+}
+
+async function runApi(form){
+  setProgress(5, "Đang gửi yêu cầu...");
+  const res = await fetch(CONFIG.apiUrl, { method: "POST", body: form });
+  if (!res.ok) throw new Error("Máy chủ trả về lỗi " + res.status);
+  const job = await res.json();
+  if (job.videoUrl) { setProgress(100, "Hoàn tất!"); return job.videoUrl; }
+  if (!job.jobId) throw new Error("Phản hồi không hợp lệ từ máy chủ.");
+  let p = 10;
+  while (true){
+    await new Promise(r => setTimeout(r, CONFIG.pollIntervalMs));
+    const s = await (await fetch(CONFIG.apiUrl + "/" + job.jobId)).json();
+    if (s.status === "failed") throw new Error(s.error || "Tạo video thất bại.");
+    if (s.status === "done") { setProgress(100, "Hoàn tất!"); return s.videoUrl; }
+    p = Math.min(95, p + 8);
+    setProgress(p, s.message || "Đang tạo video...");
+  }
+}
+
+let platform = "shopee";
+const PLAT = {
+  shopee: { ph: "VD: https://shopee.vn/product/12028190/...", re: /^https?:\/\/(.*\.)?shopee\.[a-z.]+\//i, msg: "Link phải là link sản phẩm Shopee (shopee.vn/...)." },
+  tiktok: { ph: "VD: https://vt.tiktok.com/... hoặc link TikTok Shop", re: /^https?:\/\/(.*\.)?tiktok\.com\//i, msg: "Link phải là link sản phẩm TikTok (tiktok.com/...)." }
+};
+document.querySelectorAll(".segbtn").forEach(b => b.addEventListener("click", () => {
+  platform = b.dataset.p;
+  document.querySelectorAll(".segbtn").forEach(x => x.classList.toggle("on", x === b));
+  $("link").placeholder = PLAT[platform].ph;
+  $("err").textContent = "";
+}));
+
+$("submitBtn").addEventListener("click", async () => {
+  $("err").textContent = validate();
+  if ($("err").textContent) return;
+
+  const btn = $("submitBtn");
+  btn.disabled = true;
+  show("progress");
+  setProgress(0, "Đang khởi tạo...");
+
+  const form = new FormData();
+  form.append("link", $("link").value.trim());
+  form.append("duration", $("duration").value);
+  form.append("platform", platform);
+  if (maleFile) form.append("male", maleFile);
+  if (femaleFile) form.append("female", femaleFile);
+
+  try {
+    const videoUrl = CONFIG.apiUrl ? await runApi(form) : await runDemo();
+    showResult(videoUrl);
+  } catch (e) {
+    alert(e.message || "Có lỗi xảy ra, vui lòng thử lại.");
+    show("form");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function showResult(videoUrl){
+  const stage = $("stage");
+  stage.innerHTML = "";
+  const demo = !videoUrl;
+  if (demo){
+    const preview = maleFile || femaleFile;
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(preview);
+    stage.appendChild(img);
+    $("downloadBtn").removeAttribute("href");
+    $("downloadBtn").classList.add("hidden");
+    $("demoNote").textContent = "Chế độ demo: app chưa kết nối máy chủ tạo video nên đây chỉ là ảnh xem trước. Điền CONFIG.apiUrl để tạo video thật.";
+    $("demoNote").classList.remove("hidden");
+  } else {
+    const v = document.createElement("video");
+    v.src = videoUrl; v.controls = true; v.playsInline = true; v.autoplay = true;
+    stage.appendChild(v);
+    currentUrl = videoUrl;
+    $("downloadBtn").href = videoUrl;
+    $("downloadBtn").classList.remove("hidden");
+    $("demoNote").classList.add("hidden");
+  }
+  $("metaTxt").textContent = "Link: " + $("link").value.trim() + " · " + $("duration").value + "s";
+  show("result");
+}
+
+$("againBtn").addEventListener("click", () => {
+  $("stage").innerHTML = "";
+  show("form");
+});
+</script>
+</body>
+</html>
