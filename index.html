@@ -93,21 +93,12 @@ input:focus,select:focus{border-color:var(--p1)}
         </select>
       </div>
       <div class="field">
-        <label class="lbl">Khuôn mặt nhân vật nếu là nam <span class="hint">(Nếu muốn thay đổi khuôn mặt)</span></label>
+        <label class="lbl">Ảnh nhân vật <span class="hint">(Ảnh người sẽ xuất hiện trong video)</span></label>
         <label class="upload">
-          <img class="thumb hidden" id="maleThumb" alt="">
-          <span class="txt" id="maleTxt">Chưa chọn ảnh</span>
+          <img class="thumb hidden" id="characterThumb" alt="">
+          <span class="txt" id="characterTxt">Chưa chọn ảnh</span>
           <span class="btn-mini">Choose File</span>
-          <input type="file" id="male" accept="image/*">
-        </label>
-      </div>
-      <div class="field">
-        <label class="lbl">Khuôn mặt nhân vật nếu là nữ <span class="hint">(Nếu muốn thay đổi khuôn mặt)</span></label>
-        <label class="upload">
-          <img class="thumb hidden" id="femaleThumb" alt="">
-          <span class="txt" id="femaleTxt">Chưa chọn ảnh</span>
-          <span class="btn-mini">Choose File</span>
-          <input type="file" id="female" accept="image/*">
+          <input type="file" id="character" accept="image/*">
         </label>
       </div>
       <div class="err" id="err"></div>
@@ -152,12 +143,14 @@ input:focus,select:focus{border-color:var(--p1)}
    Để trống thì app chạy chế độ demo (không tạo video thật). */
 const CONFIG = {
   apiUrl: "",
+  // Địa chỉ hàm lấy ảnh sản phẩm từ link (xem hướng dẫn triển khai), VD: https://ten-site.netlify.app/.netlify/functions/product
+  productApi: "https://deluxe-daifuku-7b17ed.netlify.app/.netlify/functions/product",
   pollIntervalMs: 3000
 };
 
 const $ = id => document.getElementById(id);
 const views = { form: $("formView"), progress: $("progressView"), result: $("resultView") };
-let maleFile = null, femaleFile = null, currentUrl = null;
+let characterFile = null, productFile = null, currentUrl = null;
 
 function show(name){
   Object.entries(views).forEach(([k, el]) => el.classList.toggle("hidden", k !== name));
@@ -180,8 +173,7 @@ function bindPreview(inputId, thumbId, txtId, setter){
     }
   });
 }
-bindPreview("male", "maleThumb", "maleTxt", f => maleFile = f);
-bindPreview("female", "femaleThumb", "femaleTxt", f => femaleFile = f);
+bindPreview("character", "characterThumb", "characterTxt", f => characterFile = f);
 
 function validate(){
   const link = $("link").value.trim();
@@ -189,7 +181,7 @@ function validate(){
   if (!link) return "Vui lòng dán link sản phẩm Shopee.";
   if (!PLAT[platform].re.test(link)) return PLAT[platform].msg;
   if (!dur) return "Vui lòng chọn thời lượng video.";
-  if (!maleFile && !femaleFile) return "Vui lòng tải ảnh khuôn mặt cho nhân vật nam hoặc nữ.";
+  if (!characterFile) return "Vui lòng tải ảnh nhân vật.";
   return "";
 }
 
@@ -257,11 +249,15 @@ $("submitBtn").addEventListener("click", async () => {
   form.append("link", $("link").value.trim());
   form.append("duration", $("duration").value);
   form.append("platform", platform);
-  if (maleFile) form.append("male", maleFile);
-  if (femaleFile) form.append("female", femaleFile);
+  if (characterFile) form.append("character", characterFile);
+  if (productFile) form.append("product", productFile);
 
   try {
-    const videoUrl = CONFIG.apiUrl ? await runApi(form) : await runDemo();
+    if (!productFile && CONFIG.productApi) {
+      try { productFile = await fetchProduct($("link").value.trim()); } catch (e) { productFile = null; }
+    }
+    if (productFile && CONFIG.apiUrl) form.append("product", productFile);
+    const videoUrl = CONFIG.apiUrl ? await runApi(form) : await makeSilentVideo();
     showResult(videoUrl);
   } catch (e) {
     alert(e.message || "Có lỗi xảy ra, vui lòng thử lại.");
@@ -271,12 +267,116 @@ $("submitBtn").addEventListener("click", async () => {
   }
 });
 
+/* Lấy ảnh sản phẩm từ link qua máy chủ trung gian */
+async function fetchProduct(link){
+  setProgress(3, "Đang lấy ảnh sản phẩm từ link...");
+  const r = await fetch(CONFIG.productApi + "?url=" + encodeURIComponent(link));
+  const info = await r.json();
+  if (!r.ok) throw new Error(info.error || "Không lấy được sản phẩm. Vui lòng tải ảnh thủ công.");
+  const imgRes = await fetch(CONFIG.productApi + "?img=" + encodeURIComponent(info.image));
+  if (!imgRes.ok) throw new Error("Không tải được ảnh sản phẩm.");
+  const blob = await imgRes.blob();
+  return new File([blob], "product.jpg", { type: blob.type || "image/jpeg" });
+}
+
+function loadImg(src){
+  return new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error("Không đọc được ảnh"));
+    i.src = src;
+  });
+}
+
+function shorten(s, n){ return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+
+/* Tạo video không âm thanh ngay trên máy: ảnh zoom chậm, có tên shop và link sản phẩm.
+   Video quay đúng bằng thời lượng đã chọn. Giữ trang mở trong lúc tạo. */
+async function makeSilentVideo(){
+  const dur = parseInt($("duration").value, 10);
+  const file = characterFile;
+  if (!file || !window.MediaRecorder) throw new Error("Trình duyệt không hỗ trợ tạo video.");
+  const img = await loadImg(URL.createObjectURL(file));
+  const prod = productFile ? await loadImg(URL.createObjectURL(productFile)) : null;
+
+  const W = 720, H = 1280;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const stream = canvas.captureStream(30);
+
+  const types = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm"];
+  const mime = types.find(t => MediaRecorder.isTypeSupported(t)) || "";
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => rec.onstop = r);
+  rec.start(250);
+
+  const link = $("link").value.trim();
+  const total = dur * 1000;
+  const scale0 = Math.max(W / img.width, H / img.height);
+  const start = performance.now();
+
+  await new Promise(resolve => {
+    function frame(now){
+      const t = Math.min(1, (now - start) / total);
+      setProgress(t * 100, "Đang dựng video... " + Math.round(t * 100) + "%");
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, W, H);
+      const s = scale0 * (1 + 0.08 * t);
+      const dw = img.width * s, dh = img.height * s;
+      ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+
+      const g = ctx.createLinearGradient(0, H * 0.7, 0, H);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,0.75)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, H * 0.7, W, H * 0.3);
+
+      ctx.fillStyle = "#fff";
+      const pt = Math.max(0, Math.min(1, (t - 0.35) / 0.15));
+      if (pt > 0 && prod) {
+        const cw = 560, ch = 560;
+        const cx = (W - cw) / 2, cy = 260 + (1 - pt) * 80;
+        ctx.globalAlpha = pt;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - 14, cy - 14, cw + 28, ch + 28);
+        const ps = Math.min((cw - 40) / prod.width, (ch - 40) / prod.height);
+        const pw = prod.width * ps, ph = prod.height * ps;
+        ctx.drawImage(prod, cx + (cw - pw) / 2, cy + (ch - ph) / 2, pw, ph);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 40px system-ui, sans-serif";
+      ctx.fillText("Tuấn Shop", 40, H - 150);
+      ctx.font = "28px system-ui, sans-serif";
+      ctx.fillText(shorten(link, 44), 40, H - 100);
+
+      ctx.fillStyle = "rgba(255,255,255,.3)";
+      ctx.fillRect(40, H - 50, W - 80, 10);
+      ctx.fillStyle = "#f43f8e";
+      ctx.fillRect(40, H - 50, (W - 80) * t, 10);
+
+      if (now - start < total) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+
+  rec.stop();
+  await stopped;
+  const type = mime.startsWith("video/mp4") ? "video/mp4" : "video/webm";
+  return URL.createObjectURL(new Blob(chunks, { type }));
+}
+
 function showResult(videoUrl){
   const stage = $("stage");
   stage.innerHTML = "";
   const demo = !videoUrl;
   if (demo){
-    const preview = maleFile || femaleFile;
+    const preview = characterFile;
     const img = document.createElement("img");
     img.src = URL.createObjectURL(preview);
     stage.appendChild(img);
